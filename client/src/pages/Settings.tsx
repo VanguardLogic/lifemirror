@@ -1,92 +1,138 @@
-import React from 'react';
-import * as Icon from 'react-feather';
-import { useAuth } from '../context/AuthContext';
+import React, { useEffect, useState } from 'react';
+import { Download, LogOut, RotateCcw, Settings as SettingsIcon, User } from 'lucide-react';
+import { useAuth } from '../context/useAuth';
+import { exportPreviewData, resetPreviewData } from '../services/previewStore';
+
+const THEME_KEY = 'lifemirror_theme';
 
 const Settings: React.FC = () => {
-    const { user, logout } = useAuth();
+  const { user, logout, isPreview } = useAuth();
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    const saved = localStorage.getItem(THEME_KEY);
+    return saved === 'dark' ? 'dark' : 'light';
+  });
+  const [notice, setNotice] = useState('');
 
-    return (
-        <div className="page-grid">
-            <div className="card" style={{ gridColumn: 'span 2' }}>
-                <h3><Icon.User size={20} style={{ marginRight: '10px', verticalAlign: 'middle' }} /> Profile Information</h3>
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem(THEME_KEY, theme);
+  }, [theme]);
 
-                <div style={{ display: 'flex', alignItems: 'center', marginTop: '20px', gap: '20px' }}>
-                    <div style={{ width: '80px', height: '80px', borderRadius: '50%', background: 'var(--c-primary)', color: 'white', display: 'grid', placeItems: 'center', fontSize: '28px', fontWeight: 600 }}>
-                        {user?.name?.[0]?.toUpperCase() || 'U'}
-                    </div>
-                    <div>
-                        <h4 style={{ margin: 0, fontSize: '20px' }}>{user?.name}</h4>
-                        <p style={{ margin: '5px 0', color: '#999' }}>{user?.email}</p>
-                    </div>
-                </div>
+  const handleResetDemo = () => {
+    resetPreviewData();
+    setNotice('Preview data restored to defaults');
+    setTimeout(() => setNotice(''), 3000);
+  };
 
-                <div className="modal-form-group" style={{ marginTop: '30px' }}>
-                    <label>Display Name</label>
-                    <input type="text" value={user?.name || ''} disabled style={{ background: '#f5f5f5', cursor: 'not-allowed' }} />
-                </div>
+  const handleExport = () => {
+    const payload = exportPreviewData();
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'lifemirror-export.json';
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
-                <div className="modal-form-group">
-                    <label>Email</label>
-                    <input type="email" value={user?.email || ''} disabled style={{ background: '#f5f5f5', cursor: 'not-allowed' }} />
-                </div>
-            </div>
-
-            <div className="card kpi-card">
-                <div className="card-header">
-                    <h3>Quick Stats</h3> <Icon.BarChart2 />
-                </div>
-                <p className="kpi-value">7</p>
-                <p className="kpi-label">Days Active</p>
-            </div>
-
-            <div className="card" style={{ gridColumn: 'span 3' }}>
-                <h3><Icon.Settings size={20} style={{ marginRight: '10px', verticalAlign: 'middle' }} /> Preferences</h3>
-
-                <div className="modal-form-group" style={{ marginTop: '20px' }}>
-                    <label>Theme</label>
-                    <select disabled style={{ background: '#f5f5f5', cursor: 'not-allowed' }}>
-                        <option>Light Mode</option>
-                        <option>Dark Mode (Coming Soon)</option>
-                    </select>
-                    <p style={{ fontSize: '12px', color: '#999', marginTop: '5px' }}>Dark mode will be available in a future update.</p>
-                </div>
-
-                <div className="modal-form-group">
-                    <label>Default Dashboard View</label>
-                    <select disabled style={{ background: '#f5f5f5', cursor: 'not-allowed' }}>
-                        <option>Overview (Current)</option>
-                        <option>Tasks</option>
-                        <option>Finance</option>
-                    </select>
-                </div>
-            </div>
-
-            <div className="card" style={{ gridColumn: 'span 3', border: '2px solid var(--c-accent-red)' }}>
-                <h3 style={{ color: 'var(--c-accent-red)' }}><Icon.AlertTriangle size={20} style={{ marginRight: '10px', verticalAlign: 'middle' }} /> Danger Zone</h3>
-
-                <div style={{ marginTop: '20px', padding: '20px', background: '#fff5f5', borderRadius: '8px' }}>
-                    <h4 style={{ margin: 0, fontSize: '16px', color: 'var(--c-accent-red)' }}>Logout</h4>
-                    <p style={{ margin: '10px 0', fontSize: '14px', color: '#555' }}>Sign out of your account.</p>
-                    <button className="modal-button warning" onClick={logout}>
-                        <Icon.LogOut size={16} style={{ marginRight: '8px' }} /> Logout
-                    </button>
-                </div>
-
-                <div style={{ marginTop: '20px', padding: '20px', background: '#fff5f5', borderRadius: '8px' }}>
-                    <h4 style={{ margin: 0, fontSize: '16px', color: 'var(--c-accent-red)' }}>Delete Account</h4>
-                    <p style={{ margin: '10px 0', fontSize: '14px', color: '#555' }}>
-                        Permanently delete your LifeMirror account and all associated data. This action cannot be undone.
-                    </p>
-                    <button
-                        className="modal-button delete"
-                        onClick={() => alert('Account deletion is not yet implemented. Please contact support.')}
-                    >
-                        <Icon.Trash2 size={16} style={{ marginRight: '8px' }} /> Delete Account
-                    </button>
-                </div>
-            </div>
+  return (
+    <div className="page-grid">
+      <div className="card span-2">
+        <div className="card-header">
+          <div className="vault-title-group">
+            <User size={17} strokeWidth={1.75} className="text-accent" />
+            <h3>Profile</h3>
+          </div>
+          {isPreview && <span className="status-badge paid">Preview session</span>}
         </div>
-    );
+
+        <div className="settings-profile-row">
+          <div className="settings-avatar">{user?.name?.[0]?.toUpperCase() || 'U'}</div>
+          <div>
+            <h4 className="settings-name">{user?.name}</h4>
+            <p className="settings-email">{user?.email}</p>
+          </div>
+        </div>
+
+        <div className="modal-form-group">
+          <label htmlFor="settings-name">Display name</label>
+          <input id="settings-name" type="text" value={user?.name || ''} disabled />
+        </div>
+
+        <div className="modal-form-group">
+          <label htmlFor="settings-email">Email</label>
+          <input id="settings-email" type="email" value={user?.email || ''} disabled />
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card-header">
+          <div className="vault-title-group">
+            <SettingsIcon size={17} strokeWidth={1.75} className="text-accent" />
+            <h3>Appearance</h3>
+          </div>
+        </div>
+        <div className="modal-form-group" style={{ marginTop: '4px' }}>
+          <label htmlFor="theme-select">Color theme</label>
+          <select
+            id="theme-select"
+            value={theme}
+            onChange={(e) => setTheme(e.target.value === 'dark' ? 'dark' : 'light')}
+          >
+            <option value="light">Light mineral</option>
+            <option value="dark">Graphite dark</option>
+          </select>
+        </div>
+        <p className="setting-hint">Stored locally in your browser.</p>
+      </div>
+
+      <div className="card span-all">
+        <div className="card-header">
+          <h3>Workspace controls</h3>
+          {notice && <span className="status-badge paid">{notice}</span>}
+        </div>
+
+        <div className="settings-actions-grid">
+          {isPreview && (
+            <>
+              <div className="settings-action-box">
+                <div>
+                  <h4>Export workspace JSON</h4>
+                  <p>Download all tasks, bills, habits, fitness logs, and mood notes from browser storage.</p>
+                </div>
+                <button type="button" className="btn-secondary btn-sm" onClick={handleExport}>
+                  <Download size={15} strokeWidth={1.75} />
+                  <span>Export JSON</span>
+                </button>
+              </div>
+
+              <div className="settings-action-box">
+                <div>
+                  <h4>Reset preview data</h4>
+                  <p>Restore the initial sample dataset in local browser storage.</p>
+                </div>
+                <button type="button" className="btn-secondary btn-sm" onClick={handleResetDemo}>
+                  <RotateCcw size={15} strokeWidth={1.75} />
+                  <span>Reset data</span>
+                </button>
+              </div>
+            </>
+          )}
+
+          <div className="settings-action-box">
+            <div>
+              <h4>Sign out</h4>
+              <p>Return to the sign-in screen for this browser session.</p>
+            </div>
+            <button type="button" className="btn-danger btn-sm" onClick={logout}>
+              <LogOut size={15} strokeWidth={1.75} />
+              <span>Sign out</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 };
 
 export default Settings;

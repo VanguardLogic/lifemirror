@@ -1,5 +1,6 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
 import MainLayout from './layout/MainLayout';
 import Dashboard from './pages/Dashboard';
 import Tasks from './pages/Tasks';
@@ -10,18 +11,21 @@ import Vault from './pages/Vault';
 import Insights from './pages/Insights';
 import Settings from './pages/Settings';
 import Login from './pages/Login';
-import { useAuth } from './context/AuthContext';
-import * as Icon from 'react-feather';
+import { useAuth } from './context/useAuth';
 
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   const { isAuthenticated, isLoading } = useAuth();
 
   if (isLoading) {
-    return <div style={{ height: '100vh', display: 'grid', placeItems: 'center' }}><Icon.Loader className="spin" /></div>;
+    return (
+      <div className="loading-screen">
+        <Loader2 size={24} strokeWidth={1.75} className="spin" />
+      </div>
+    );
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" />;
+    return <Navigate to="/login" replace />;
   }
 
   return <>{children}</>;
@@ -29,11 +33,18 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
 
 function App() {
   return (
-    <BrowserRouter>
+    <HashRouter>
       <Routes>
         <Route path="/login" element={<Login />} />
 
-        <Route path="/" element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>
+        <Route
+          path="/"
+          element={
+            <ProtectedRoute>
+              <MainLayout />
+            </ProtectedRoute>
+          }
+        >
           <Route index element={<Dashboard />} />
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="tasks" element={<Tasks />} />
@@ -44,9 +55,11 @@ function App() {
           <Route path="insights" element={<Insights />} />
           <Route path="settings" element={<Settings />} />
         </Route>
+
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-    </BrowserRouter>
-  )
+    </HashRouter>
+  );
 }
 
-export default App
+export default App;

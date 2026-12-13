@@ -1,242 +1,375 @@
-import React, { useEffect, useState } from 'react';
-import * as Icon from 'react-feather';
-import { useApi } from '../services/api';
+import React, { useEffect, useState, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import {
-    Chart as ChartJS,
-    RadialLinearScale,
-    PointElement,
-    LineElement,
-    Filler,
-    Tooltip,
-    Legend,
+  Activity,
+  CheckCircle2,
+  Circle,
+  CreditCard,
+  HeartPulse,
+  Lock,
+  Smile,
+  ArrowUpRight,
+  CloudRain,
+  Frown,
+  Meh,
+  Laugh,
+  HelpCircle,
+} from 'lucide-react';
+import {
+  Chart as ChartJS,
+  RadialLinearScale,
+  PointElement,
+  LineElement,
+  Filler,
+  Tooltip,
+  Legend,
 } from 'chart.js';
 import { Radar } from 'react-chartjs-2';
-import { format } from 'date-fns';
+import { format, parseISO, isValid } from 'date-fns';
+import { useApi } from '../services/api';
+import type { PreviewDatabase, PreviewTask } from '../services/previewStore';
 
-ChartJS.register(
-    RadialLinearScale,
-    PointElement,
-    LineElement,
-    Filler,
-    Tooltip,
-    Legend
-);
+ChartJS.register(RadialLinearScale, PointElement, LineElement, Filler, Tooltip, Legend);
+
+const moodLabels = ['Awful', 'Sad', 'Neutral', 'Happy', 'Great'];
+
+function MoodIcon({ mood }: { mood?: number }) {
+  const props = { size: 22, strokeWidth: 1.75 };
+  switch (mood) {
+    case 0:
+      return <CloudRain {...props} />;
+    case 1:
+      return <Frown {...props} />;
+    case 2:
+      return <Meh {...props} />;
+    case 3:
+      return <Smile {...props} />;
+    case 4:
+      return <Laugh {...props} />;
+    default:
+      return <HelpCircle {...props} />;
+  }
+}
+
+function safeFormatDate(value?: string, fmt = 'MMM d'): string {
+  if (!value) return '';
+  const parsed = parseISO(value);
+  return isValid(parsed) ? format(parsed, fmt) : value;
+}
+
+function computeScores(d: PreviewDatabase) {
+  const tasks = d.tasks || [];
+  const bills = d.bills || [];
+  const fitnessLogs = d.fitnessLogs || [];
+  const moodLogs = d.moodLogs || [];
+  const assets = d.assets || [];
+
+  const totalTasks = tasks.length;
+  const completedTasks = tasks.filter((t) => t.completed).length;
+  const taskScore = Math.round(totalTasks > 0 ? (completedTasks / totalTasks) * 10 : 5);
+
+  const unpaidBills = bills.filter((b) => !b.paid).length;
+  const financeScore = Math.round(Math.max(0, 10 - unpaidBills * 2));
+
+  const today = format(new Date(), 'yyyy-MM-dd');
+  const hasActivity = fitnessLogs.some((l) => l.date === today);
+  const fitnessScore = hasActivity ? 8 : 4;
+
+  const todayMood = moodLogs.find((l) => l.date === today);
+  const moodScore = Math.round(todayMood ? (todayMood.mood / 4) * 10 : 5);
+
+  const digitalScore = Math.min(10, assets.length * 2);
+
+  const lifeScore = Math.round(
+    taskScore * 2.5 + financeScore * 2.0 + fitnessScore * 2.0 + moodScore * 2.0 + digitalScore * 1.5,
+  );
+
+  return { lifeScore, taskScore, financeScore, fitnessScore, moodScore, digitalScore };
+}
 
 const Dashboard: React.FC = () => {
-    const { request } = useApi();
-    const [loading, setLoading] = useState(true);
-    const [data, setData] = useState<any>(null);
+  const { request } = useApi();
+  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<PreviewDatabase | null>(null);
 
-    // Default KPI values
-    const [lifeScore, setLifeScore] = useState(0);
-    const [taskScore, setTaskScore] = useState(0);
-    const [financeScore, setFinanceScore] = useState(0);
-    const [fitnessScore, setFitnessScore] = useState(0);
-    const [moodScore, setMoodScore] = useState(0);
-    const [digitalScore, setDigitalScore] = useState(0);
+  const refresh = useCallback(async () => {
+    try {
+      const result = await request<PreviewDatabase>('dashboard/all');
+      if (result) {
+        setData(result);
+      }
+    } catch (error) {
+      console.error('Dashboard fetch error:', error);
+    } finally {
+      setLoading(false);
+    }
+  }, [request]);
 
-    const fetchData = async () => {
-        try {
-            const result = await request('dashboard/all');
-            if (result) {
-                setData(result);
-                calculateScores(result);
-            }
-        } catch (error) {
-            console.error("Dashboard fetch error:", error);
-        } finally {
-            setLoading(false);
-        }
+  useEffect(() => {
+    let active = true;
+    request<PreviewDatabase>('dashboard/all')
+      .then((result) => {
+        if (active && result) setData(result);
+      })
+      .catch((error) => console.error('Dashboard fetch error:', error))
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
     };
+  }, [request]);
 
-    const calculateScores = (d: any) => {
-        // Simple logic to calculate score (0-10) for Radar Chart
+  const handlePayBill = async (billId: string) => {
+    try {
+      await request(`bills/${billId}`, {
+        method: 'PUT',
+        body: JSON.stringify({ paid: true }),
+      });
+      await refresh();
+    } catch (error) {
+      console.error('Failed to mark bill paid:', error);
+    }
+  };
 
-        // 1. Tasks: Based on completion rate of recent tasks
-        const totalTasks = d.tasks.length;
-        const completedTasks = d.tasks.filter((t: any) => t.completed).length;
-        const tScore = totalTasks > 0 ? (completedTasks / totalTasks) * 10 : 5;
-        setTaskScore(Math.round(tScore));
+  const handleToggleTask = async (task: PreviewTask) => {
+    try {
+      await request(`tasks/${task._id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ completed: !task.completed }),
+      });
+      await refresh();
+    } catch (error) {
+      console.error('Failed to toggle task:', error);
+    }
+  };
 
-        // 2. Finance: Based on unpaid bills
-        const unpaidBills = d.bills.filter((b: any) => !b.paid).length;
-        const fScore = Math.max(0, 10 - (unpaidBills * 2));
-        setFinanceScore(Math.round(fScore));
+  if (loading) {
+    return <div className="loading-inline">Loading workspace</div>;
+  }
 
-        // 3. Fitness: Based on having logs for today
-        const today = format(new Date(), 'yyyy-MM-dd');
-        const hasActivity = d.fitnessLogs.some((l: any) => l.date === today);
-        const fitScore = hasActivity ? 8 : 4;
-        setFitnessScore(fitScore);
+  const scores = data
+    ? computeScores(data)
+    : { lifeScore: 0, taskScore: 0, financeScore: 0, fitnessScore: 0, moodScore: 0, digitalScore: 0 };
 
-        // 4. Mood: Based on today's mood (0-4 scale -> map to 0-10)
-        const todayMood = d.moodLogs.find((l: any) => l.date === today);
-        const mScore = todayMood ? (todayMood.mood / 4) * 10 : 5;
-        setMoodScore(Math.round(mScore));
-
-        // 5. Digital: Simple count
-        const dScore = Math.min(10, d.assets.length);
-        setDigitalScore(dScore);
-
-        // Total Life Score (Weighted Average)
-        // Tasks 25%, Finance 20%, Fitness 20%, Mood 20%, Digital 15%
-        const total = (tScore * 2.5) + (fScore * 2.0) + (fitScore * 2.0) + (mScore * 2.0) + (dScore * 1.5);
-        setLifeScore(Math.round(total));
-    };
-
-    useEffect(() => {
-        fetchData();
-    }, [request]);
-
-    // Radar Chart Data
-    const radarData = {
-        labels: ['Tasks', 'Finance', 'Fitness', 'Mood', 'Digital'],
-        datasets: [
-            {
-                label: 'Life Balance',
-                data: [taskScore, financeScore, fitnessScore, moodScore, digitalScore],
-                backgroundColor: 'rgba(0, 199, 166, 0.2)',
-                borderColor: '#00c7a6',
-                borderWidth: 2,
-                pointBackgroundColor: '#00c7a6',
-            },
+  const radarData = {
+    labels: ['Tasks', 'Finance', 'Fitness', 'Mood', 'Vault'],
+    datasets: [
+      {
+        label: 'Balance',
+        data: [
+          scores.taskScore,
+          scores.financeScore,
+          scores.fitnessScore,
+          scores.moodScore,
+          scores.digitalScore,
         ],
-    };
+        backgroundColor: 'rgba(15, 118, 110, 0.14)',
+        borderColor: '#0f766e',
+        borderWidth: 2,
+        pointBackgroundColor: '#0f766e',
+        pointRadius: 3,
+      },
+    ],
+  };
 
-    const options = {
-        scales: {
-            r: {
-                angleLines: { color: 'rgba(0,0,0,0.1)' },
-                grid: { color: 'rgba(0,0,0,0.05)' },
-                pointLabels: {
-                    font: { size: 12, family: 'Inter' },
-                    color: '#555'
-                },
-                suggestedMin: 0,
-                suggestedMax: 10,
-                ticks: { display: false }
-            },
+  const radarOptions = {
+    scales: {
+      r: {
+        angleLines: { color: 'rgba(24, 24, 27, 0.08)' },
+        grid: { color: 'rgba(24, 24, 27, 0.06)' },
+        pointLabels: {
+          font: { size: 12, family: 'Inter, sans-serif' },
+          color: '#52525b',
         },
-        plugins: {
-            legend: { display: false }
-        },
-        maintainAspectRatio: false
-    };
+        suggestedMin: 0,
+        suggestedMax: 10,
+        ticks: { display: false, stepSize: 2 },
+      },
+    },
+    plugins: {
+      legend: { display: false },
+    },
+    maintainAspectRatio: false,
+  };
 
-    if (loading) return <div style={{ padding: '20px' }}>Loading Dashboard...</div>;
+  const todayStr = format(new Date(), 'yyyy-MM-dd');
+  const allTasks = data?.tasks || [];
+  const upcomingTasks = allTasks.filter((t) => !t.completed).slice(0, 4);
+  const unpaidBills = (data?.bills || []).filter((b) => !b.paid);
+  const totalDue = unpaidBills.reduce((acc, curr) => acc + Number(curr.amount || 0), 0);
+  const todayMood = (data?.moodLogs || []).find((l) => l.date === todayStr) || data?.moodLogs?.[0];
+  const todaySteps =
+    (data?.fitnessLogs || [])
+      .filter((l) => l.date === todayStr && l.type === 'steps')
+      .reduce((acc, c) => acc + Number(c.value || 0), 0) || 0;
 
-    // Derived Data for UI
-    const todayStr = format(new Date(), 'yyyy-MM-dd');
-    const upcomingTasks = data?.tasks?.filter((t: any) => !t.completed).slice(0, 3) || [];
-    const unpaidBills = data?.bills?.filter((b: any) => !b.paid) || [];
-    const totalDue = unpaidBills.reduce((acc: number, curr: any) => acc + curr.amount, 0);
-    const todayMood = data?.moodLogs?.find((l: any) => l.date === todayStr);
-    const todaySteps = data?.fitnessLogs?.filter((l: any) => l.date === todayStr && l.type === 'steps')
-        .reduce((acc: number, c: any) => acc + c.value, 0) || 0;
-    const moodEmojis = ['😔', '😞', '😐', '😊', '🤩'];
-    const moodLabels = ['Awful', 'Sad', 'Neutral', 'Happy', 'Great'];
+  return (
+    <section className="dashboard-grid" id="dashboard-grid">
+      <div className="card kpi-card">
+        <div className="card-header">
+          <h3>Mood snapshot</h3>
+          <Smile size={17} strokeWidth={1.75} className="icon-muted" />
+        </div>
+        <div className="kpi-mood-row">
+          <span className="kpi-mood-badge">
+            <MoodIcon mood={todayMood?.mood} />
+          </span>
+          <span className="kpi-value-sm">{todayMood ? moodLabels[todayMood.mood] : 'Not logged'}</span>
+        </div>
+        <p className="kpi-label">
+          {todayMood ? `Stress ${todayMood.stress}%` : 'Log a daily check-in'}
+        </p>
+      </div>
 
-    return (
-        <section className="dashboard-grid" id="dashboard-grid">
+      <div className="card kpi-card">
+        <div className="card-header">
+          <h3>Steps today</h3>
+          <HeartPulse size={17} strokeWidth={1.75} className="icon-muted" />
+        </div>
+        <div className="kpi-value-row">
+          <Activity size={18} strokeWidth={1.75} className="text-accent" />
+          <p className="kpi-value tabular-nums">{todaySteps.toLocaleString()}</p>
+        </div>
+        <p className="kpi-label">Target 10,000 daily steps</p>
+      </div>
 
-            <div className="card life-score">
-                <div className="card-header">
-                    <h3>Life Score</h3>
-                    <span className="card-metric">{lifeScore}</span>
-                </div>
-                <div className="life-score-content">
-                    <div className="chart-container" style={{ position: 'relative', height: '240px', width: '100%' }}>
-                        <Radar data={radarData} options={options} />
-                    </div>
-                    <ul className="score-weights">
-                        <li>Tasks (25%): {taskScore}/10</li>
-                        <li>Financial (20%): {financeScore}/10</li>
-                        <li>Fitness (20%): {fitnessScore}/10</li>
-                        <li>Mood (20%): {moodScore}/10</li>
-                        <li>Digital (15%): {digitalScore}/10</li>
-                    </ul>
-                </div>
-            </div>
+      <div className="card kpi-card">
+        <div className="card-header">
+          <h3>Outstanding bills</h3>
+          <CreditCard size={17} strokeWidth={1.75} className="icon-muted" />
+        </div>
+        <p className="kpi-value tabular-nums">₹{totalDue.toLocaleString()}</p>
+        <p className="kpi-label">
+          {unpaidBills.length === 0 ? 'All bills settled' : `${unpaidBills.length} pending payments`}
+        </p>
+      </div>
 
-            <div className="card ai-remedies">
-                <h3>Actions for Today</h3>
-                <ul className="remedy-list">
-                    {unpaidBills.slice(0, 2).map((bill: any) => (
-                        <li key={bill._id} className="remedy-item" data-status="finance">
-                            <Icon.CreditCard size={16} />
-                            <p>Pay {bill.name}</p>
-                            <button className="remedy-button">₹{bill.amount}</button>
-                        </li>
-                    ))}
-                    {upcomingTasks.map((task: any) => (
-                        <li key={task._id} className="remedy-item" data-status="task">
-                            <Icon.CheckSquare size={16} />
-                            <p>{task.text}</p>
-                            <span style={{ fontSize: '12px', color: '#666' }}>Due {format(new Date(task.date), 'MMM d')}</span>
-                        </li>
-                    ))}
-                    {unpaidBills.length === 0 && upcomingTasks.length === 0 && (
-                        <p style={{ color: '#999', marginTop: '10px' }}>All caught up! Great job.</p>
-                    )}
-                </ul>
-            </div>
+      <div className="card kpi-card">
+        <div className="card-header">
+          <h3>Digital vault</h3>
+          <Lock size={17} strokeWidth={1.75} className="icon-muted" />
+        </div>
+        <p className="kpi-value tabular-nums">{data?.assets?.length || 0}</p>
+        <p className="kpi-label">Saved credentials &amp; links</p>
+      </div>
 
-            <div className="card tasks-schedule">
-                <h3>Today's Schedule</h3>
-                <ul className="task-list">
-                    {upcomingTasks.length > 0 ? upcomingTasks.map((task: any) => (
-                        <li key={task._id} className="task-item">
-                            <Icon.Circle size={14} style={{ marginRight: '10px', color: '#00c7a6' }} />
-                            <label>{task.text}</label>
-                        </li>
-                    )) : (
-                        <li className="task-item" style={{ color: '#999' }}>No pending tasks for today.</li>
-                    )}
-                </ul>
-            </div>
+      <div className="card life-score">
+        <div className="card-header">
+          <div>
+            <h3>Life score</h3>
+            <p className="card-subtitle">Weighted balance across five areas</p>
+          </div>
+          <span className="card-metric tabular-nums">{scores.lifeScore}</span>
+        </div>
+        <div className="life-score-content">
+          <div className="chart-container radar-wrap">
+            <Radar data={radarData} options={radarOptions} />
+          </div>
+          <ul className="score-weights">
+            <li>
+              <span>Tasks (25%)</span>
+              <strong className="tabular-nums">{scores.taskScore}/10</strong>
+            </li>
+            <li>
+              <span>Finance (20%)</span>
+              <strong className="tabular-nums">{scores.financeScore}/10</strong>
+            </li>
+            <li>
+              <span>Fitness (20%)</span>
+              <strong className="tabular-nums">{scores.fitnessScore}/10</strong>
+            </li>
+            <li>
+              <span>Mood (20%)</span>
+              <strong className="tabular-nums">{scores.moodScore}/10</strong>
+            </li>
+            <li>
+              <span>Vault (15%)</span>
+              <strong className="tabular-nums">{scores.digitalScore}/10</strong>
+            </li>
+          </ul>
+        </div>
+      </div>
 
-            <div className="card kpi-card">
-                <div className="card-header">
-                    <h3>Mood Snapshot</h3><Icon.Smile />
-                </div>
-                <p className="kpi-value" style={{ fontSize: '2rem' }}>
-                    {todayMood ? moodEmojis[todayMood.mood] : '❓'}
-                </p>
-                <p className="kpi-label">
-                    {todayMood ? moodLabels[todayMood.mood] : 'Not logged yet'}
-                </p>
-                {todayMood && <p className="kpi-label">Stress: {todayMood.stress}%</p>}
-            </div>
+      <div className="card ai-remedies">
+        <div className="card-header">
+          <h3>Priority actions</h3>
+          <Link to="/finance" className="text-link">
+            <span>Finance</span>
+            <ArrowUpRight size={14} strokeWidth={1.75} />
+          </Link>
+        </div>
+        <ul className="remedy-list">
+          {unpaidBills.slice(0, 2).map((bill) => (
+            <li key={bill._id} className="remedy-item" data-status="finance">
+              <CreditCard size={16} strokeWidth={1.75} className="text-danger" />
+              <div className="remedy-text">
+                <p>Pay {bill.name}</p>
+                <span>Due {safeFormatDate(bill.dueDate)}</span>
+              </div>
+              <button
+                type="button"
+                className="remedy-button tabular-nums"
+                onClick={() => handlePayBill(bill._id)}
+              >
+                Pay ₹{Number(bill.amount).toLocaleString()}
+              </button>
+            </li>
+          ))}
+          {upcomingTasks.slice(0, 2).map((task) => (
+            <li key={task._id} className="remedy-item" data-status="task">
+              <Circle size={16} strokeWidth={1.75} className="text-accent" />
+              <div className="remedy-text">
+                <p>{task.text}</p>
+                <span>Due {safeFormatDate(task.date)}</span>
+              </div>
+              <button
+                type="button"
+                className="remedy-button secondary"
+                onClick={() => handleToggleTask(task)}
+              >
+                Done
+              </button>
+            </li>
+          ))}
+          {unpaidBills.length === 0 && upcomingTasks.length === 0 && (
+            <li className="empty-state">No pending actions</li>
+          )}
+        </ul>
+      </div>
 
-            <div className="card kpi-card">
-                <div className="card-header">
-                    <h3>Health Today</h3><Icon.Heart />
-                </div>
-                <div style={{ display: 'flex', alignItems: 'baseline' }}>
-                    <Icon.Activity size={24} style={{ marginRight: '8px', color: 'var(--c-primary)' }} />
-                    <span style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>{todaySteps.toLocaleString()}</span>
-                    <span className="kpi-steps-label" style={{ fontSize: '14px', marginLeft: '5px' }}>steps</span>
-                </div>
-            </div>
-
-            <div className="card kpi-card">
-                <div className="card-header">
-                    <h3>Finance Health</h3><Icon.CreditCard />
-                </div>
-                <p className="kpi-value">₹{totalDue}</p>
-                <p className="kpi-label">Outstanding Bills</p>
-            </div>
-
-            <div className="card kpi-card digital-assets">
-                <div className="card-header">
-                    <h3>Social Hub</h3><Icon.Lock />
-                </div>
-                <p className="kpi-value">{data?.assets?.length || 0} Items</p>
-                <p className="kpi-label">In Vault</p>
-            </div>
-
-        </section>
-    );
+      <div className="card tasks-schedule">
+        <div className="card-header">
+          <h3>Upcoming schedule</h3>
+          <Link to="/tasks" className="text-link">
+            <span>All tasks</span>
+            <ArrowUpRight size={14} strokeWidth={1.75} />
+          </Link>
+        </div>
+        <ul className="schedule-list">
+          {allTasks.slice(0, 5).map((task) => (
+            <li key={task._id} className={`schedule-item ${task.completed ? 'completed' : ''}`}>
+              <button
+                type="button"
+                className="schedule-check"
+                onClick={() => handleToggleTask(task)}
+                aria-label={`Toggle ${task.text}`}
+              >
+                {task.completed ? (
+                  <CheckCircle2 size={17} strokeWidth={1.75} className="text-accent" />
+                ) : (
+                  <Circle size={17} strokeWidth={1.75} className="icon-muted" />
+                )}
+              </button>
+              <span className="schedule-title">{task.text}</span>
+              <span className="schedule-date mono-meta">{safeFormatDate(task.date)}</span>
+            </li>
+          ))}
+          {allTasks.length === 0 && <li className="empty-state">No tasks scheduled</li>}
+        </ul>
+      </div>
+    </section>
+  );
 };
 
 export default Dashboard;

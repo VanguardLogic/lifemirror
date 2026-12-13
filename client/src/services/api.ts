@@ -1,33 +1,37 @@
 import { useCallback } from 'react';
+import { handlePreviewRequest } from './previewStore';
 
-const API_Base = import.meta.env.VITE_API_URL;
+const API_BASE = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
+
+export const isPreviewMode =
+  import.meta.env.VITE_PREVIEW_MODE === 'true' ||
+  !API_BASE ||
+  (typeof window !== 'undefined' && window.location.hostname.endsWith('github.io'));
 
 export const useApi = () => {
-    const request = useCallback(async (endpoint: string, options: RequestInit = {}) => {
-        try {
-            const headers = {
-                'Content-Type': 'application/json',
-                ...options.headers,
-            };
+  const request = useCallback(async <T = unknown>(endpoint: string, options: RequestInit = {}): Promise<T> => {
+    if (isPreviewMode) {
+      return (await handlePreviewRequest(endpoint, options)) as T;
+    }
 
-            const response = await fetch(`${API_Base}/${endpoint}`, {
-                ...options,
-                headers,
-            });
+    const headers = {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    };
 
-            if (!response.ok) {
-                throw new Error(`API error: ${response.statusText}`);
-            }
+    const response = await fetch(`${API_BASE}/${endpoint}`, {
+      ...options,
+      headers,
+    });
 
-            // Check for 204 No Content
-            if (response.status === 204) return null;
+    if (!response.ok) {
+      throw new Error(`API error: ${response.statusText}`);
+    }
 
-            return await response.json();
-        } catch (error) {
-            console.error('API Request Failed:', error);
-            throw error;
-        }
-    }, []);
+    if (response.status === 204) return null as T;
 
-    return { request };
+    return (await response.json()) as T;
+  }, []);
+
+  return { request, isPreviewMode };
 };

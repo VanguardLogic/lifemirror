@@ -1,18 +1,22 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { Outlet } from 'react-router-dom';
 import Sidebar from '../components/Sidebar';
 import Header from '../components/Header';
-import { Outlet } from 'react-router-dom';
 
 const MainLayout: React.FC = () => {
-    return (
-        <>
-            <Sidebar />
-            <main className="main-content">
-                <Header />
-                <Outlet />
-            </main>
-        </>
-    );
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  return (
+    <div className="app-shell">
+      <Sidebar mobileOpen={mobileMenuOpen} onCloseMobile={() => setMobileMenuOpen(false)} />
+      <div className="app-main">
+        <Header onOpenMenu={() => setMobileMenuOpen(true)} />
+        <main className="main-content">
+          <Outlet />
+        </main>
+      </div>
+    </div>
+  );
 };
 
 export default MainLayout;
