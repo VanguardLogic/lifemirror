@@ -91,13 +91,13 @@ const Header: React.FC<HeaderProps> = ({ onOpenMenu }) => {
         >
           <Menu size={18} strokeWidth={1.75} />
         </button>
-        <div>
-          <h1 className="page-heading">{pageTitle}</h1>
-          <div className="date-time">
-            <span className="time-mono">{format(currentTime, 'HH:mm')}</span>
-            <span>{format(currentTime, 'EEE, d MMM yyyy')}</span>
+          <div>
+            <h1 className="page-heading">{pageTitle}</h1>
+            <div className="date-time">
+              <span className="time-mono">{format(currentTime, 'HH:mm')}</span>
+              <span>{format(currentTime, 'EEE, d MMM')}</span>
+            </div>
           </div>
-        </div>
       </div>
 
       <div className="global-controls" ref={panelRef}>

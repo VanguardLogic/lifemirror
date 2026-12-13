@@ -27,8 +27,6 @@ const navItems = [
   { to: '/insights', label: 'Insights', icon: LineChart },
 ];
 
-const mobileQuickItems = navItems.slice(0, 5);
-
 const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) => {
   return (
     <>
@@ -89,20 +87,6 @@ const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) => {
           </NavLink>
         </div>
       </aside>
-
-      <nav className="mobile-bottom-nav" aria-label="Quick navigation">
-        {mobileQuickItems.map(({ to, label, icon: NavIcon, end }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={end}
-            className={({ isActive }) => `mobile-bottom-item ${isActive ? 'active' : ''}`}
-          >
-            <NavIcon size={18} strokeWidth={1.75} />
-            <span>{label}</span>
-          </NavLink>
-        ))}
-      </nav>
     </>
   );
 };

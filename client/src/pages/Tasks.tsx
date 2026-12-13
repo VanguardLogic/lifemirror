@@ -245,6 +245,7 @@ const Tasks: React.FC = () => {
               right: 'dayGridMonth,dayGridWeek',
             }}
             height="auto"
+            dayMaxEvents={2}
             events={calendarEvents}
           />
         </div>

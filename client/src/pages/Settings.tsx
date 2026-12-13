@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Download, LogOut, RotateCcw, Settings as SettingsIcon, User } from 'lucide-react';
+import { Download, LogOut, Moon, RotateCcw, Settings as SettingsIcon, Sun, User } from 'lucide-react';
 import { useAuth } from '../context/useAuth';
 import { exportPreviewData, resetPreviewData } from '../services/previewStore';
 
@@ -72,16 +72,28 @@ const Settings: React.FC = () => {
             <h3>Appearance</h3>
           </div>
         </div>
-        <div className="modal-form-group" style={{ marginTop: '4px' }}>
-          <label htmlFor="theme-select">Color theme</label>
-          <select
-            id="theme-select"
-            value={theme}
-            onChange={(e) => setTheme(e.target.value === 'dark' ? 'dark' : 'light')}
+        <span className="setting-label">Color theme</span>
+        <div className="segmented-control" role="radiogroup" aria-label="Color theme">
+          <button
+            type="button"
+            role="radio"
+            aria-checked={theme === 'light'}
+            className={`segment-btn ${theme === 'light' ? 'active' : ''}`}
+            onClick={() => setTheme('light')}
           >
-            <option value="light">Light mineral</option>
-            <option value="dark">Graphite dark</option>
-          </select>
+            <Sun size={15} strokeWidth={1.75} />
+            <span>Light mineral</span>
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={theme === 'dark'}
+            className={`segment-btn ${theme === 'dark' ? 'active' : ''}`}
+            onClick={() => setTheme('dark')}
+          >
+            <Moon size={15} strokeWidth={1.75} />
+            <span>Graphite dark</span>
+          </button>
         </div>
         <p className="setting-hint">Stored locally in your browser.</p>
       </div>
